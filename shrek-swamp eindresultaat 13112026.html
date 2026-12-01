@@ -8,7 +8,11 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#0d1a0a;font-family:'Crimson Pro',serif;overflow:hidden;height:100vh;width:100vw;user-select:none}
-#gc{display:block}
+#gc{display:block;touch-action:none}
+button:focus-visible,.si:focus-visible,.card:focus-visible,.rec:focus-visible{outline:2px solid #ffe060;outline-offset:2px}
+.si .si-key{position:absolute;top:2px;left:4px;font-family:'Cinzel',serif;font-size:0.5rem;font-weight:700;color:#6a9a3a;opacity:0.85}
+@media (hover:none){.si .si-key{display:none}}
+@media (prefers-reduced-motion:reduce){.si.locked:not(.broke),.orb.full{animation:none}}
 #hud{position:fixed;top:0;left:0;right:0;padding:7px 12px;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(to bottom,rgba(5,10,2,0.97),transparent);pointer-events:none;z-index:10;gap:5px}
 .hs{display:flex;align-items:center;gap:5px}
 .hb{background:rgba(15,30,6,0.92);border:1px solid #3a6a22;border-radius:7px;padding:4px 9px;display:flex;align-items:center;gap:4px;font-size:0.78rem;color:#b8d880}
@@ -37,19 +41,9 @@ body{background:#0d1a0a;font-family:'Crimson Pro',serif;overflow:hidden;height:1
 .si-icon{font-size:1.4rem;display:block;margin-bottom:2px}
 .si-name{font-size:0.56rem;color:#98c860;font-weight:600;line-height:1.2}
 .si-cost{font-size:0.6rem;color:#e8b830;font-weight:700;margin-top:1px}
-/* Unlock shop */
-#unlockPanel{position:fixed;inset:0;z-index:110;background:rgba(0,0,0,0.92);backdrop-filter:blur(6px);display:none;overflow-y:auto;padding:16px}
+/* Shared panel layout (kitchen) */
 .up-inner{max-width:480px;margin:0 auto}
 .up-inner h2{font-family:'Cinzel',serif;font-size:1.3rem;color:#c8ff60;text-align:center;margin-bottom:12px}
-.u-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
-.u-item{background:rgba(18,38,8,0.95);border:1.5px solid #2a5018;border-radius:10px;padding:10px 8px;text-align:center;cursor:pointer;transition:all 0.15s;pointer-events:all}
-.u-item:hover:not(.u-owned):not(.u-cantafford){border-color:#7aba3a;transform:translateY(-2px)}
-.u-item.u-owned{border-color:#3a6a22;opacity:0.6;cursor:default}
-.u-item.u-cantafford{opacity:0.45;cursor:not-allowed}
-.u-icon{font-size:2rem;display:block;margin-bottom:5px}
-.u-name{font-family:'Cinzel',serif;font-size:0.7rem;font-weight:700;color:#c8e880;margin-bottom:3px}
-.u-desc{font-size:0.58rem;color:#6a9a4a;line-height:1.3;margin-bottom:4px}
-.u-cost{font-size:0.7rem;color:#e8b830;font-weight:700}
 .u-close{background:rgba(25,48,10,0.9);border:1px solid #3a6a22;border-radius:9px;padding:10px 20px;color:#98c860;font-family:'Cinzel',serif;font-size:0.76rem;cursor:pointer;width:100%;margin-top:6px;pointer-events:all}
 /* Bestiary */
 #bp{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,0.9);backdrop-filter:blur(5px);display:none;overflow-y:auto;padding:14px}
@@ -190,7 +184,7 @@ body{background:#0d1a0a;font-family:'Crimson Pro',serif;overflow:hidden;height:1
 </style>
 </head>
 <body>
-<canvas id="gc"></canvas>
+<canvas id="gc" role="img" aria-label="Shrek's Swamp game board — click or tap a tile to plant"></canvas>
 <div id="hud">
   <div class="hs">
     <div class="hb">🪙<span class="v" id="cD">60</span></div>
@@ -216,7 +210,7 @@ body{background:#0d1a0a;font-family:'Crimson Pro',serif;overflow:hidden;height:1
   <div class="stit">🌿 Nursery — tap plant then tap tile</div>
   <div class="ss" id="ss"></div>
 </div>
-<div id="pause-overlay"><div class="pause-badge">⏸ PAUSED</div></div>
+<div id="pause-overlay"><div class="pause-badge">⏸ PAUSED<div style="font-size:0.7rem;font-weight:700;letter-spacing:0.04em;margin-top:6px;color:#e8d8a0;text-shadow:none">Space / Esc to resume</div></div></div>
 
 <div id="ab">
   <button class="ab pause-btn" id="pauseBtn" onclick="togglePause()">⏸ Pause</button>
@@ -244,15 +238,6 @@ body{background:#0d1a0a;font-family:'Crimson Pro',serif;overflow:hidden;height:1
     <div id="pantryRow" class="pantryRow"></div>
     <div id="kitchenList"></div>
     <button class="u-close" onclick="closeKitchen()">✕ Close</button>
-  </div>
-</div>
-
-<!-- Unlock panel -->
-<div id="unlockPanel">
-  <div class="up-inner">
-    <h2>🔓 Plant Unlocks</h2>
-    <div class="u-grid" id="ug"></div>
-    <button class="u-close" onclick="closeUnlock()">✕ Close</button>
   </div>
 </div>
 
@@ -289,7 +274,7 @@ body{background:#0d1a0a;font-family:'Crimson Pro',serif;overflow:hidden;height:1
 </div>
 
 <!-- Welcome -->
-<div class="ov" id="ovW">
+<div class="ov" id="ovW" style="display:flex">
   <div class="oc">
     <span style="font-size:3rem;display:block;margin-bottom:7px">🧅</span>
     <h1>Shrek's Swamp</h1>
@@ -379,20 +364,23 @@ const ASSETS={"squirrel":{"src":"data:image/webp;base64,UklGRhouAABXRUJQVlA4WAoA
 // CANVAS & ISO
 // ═══════════════════════════════════════════════════════
 const canvas=document.getElementById('gc'),ctx=canvas.getContext('2d');
-let W,H,OX,OY;
+// W/H are in CSS pixels; the backing store is W*DPR × H*DPR so the board stays crisp on HiDPI screens.
+let W,H,DPR=1;
 // Pan & zoom state
 let CAM = { x: 0, y: 0, zoom: 1 };
 const ZOOM_MIN = 0.35, ZOOM_MAX = 2.8;
+const REDUCED_MOTION = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 function resize(){
-  W=canvas.width=window.innerWidth;
-  H=canvas.height=window.innerHeight;
+  DPR=Math.min(2,window.devicePixelRatio||1);   // cap at 2× — sharper beyond that costs fill-rate for no visible gain
+  W=window.innerWidth; H=window.innerHeight;
+  canvas.width=Math.round(W*DPR); canvas.height=Math.round(H*DPR);
+  canvas.style.width=W+'px'; canvas.style.height=H+'px';
   // Center map on first load
   if(CAM.x===0&&CAM.y===0){
     if(W<640){ CAM.zoom=Math.max(0.5,Math.min(1,W/720)); CAM.x=W/2-40*CAM.zoom; CAM.y=H*0.47-150*CAM.zoom; }
     else { CAM.x=W/2; CAM.y=H*0.40; }
   }
-  OX=CAM.x; OY=CAM.y;
 }
 resize();window.addEventListener('resize',resize);
 
@@ -999,12 +987,9 @@ const TERRAIN_BASE={
   fire:   {},
 };
 
-// ═══════════════════════════════════════════════════════
-// COMBO RULES
-// ═══════════════════════════════════════════════════════
-// Adjacency combos: cattail+sunflower → dark_mage, cattail+mushroom → centaur
-// Mushroom man: 2×2 square of 4 mushrooms
-const COMBOS=[];  // handled in checkCombos directly
+// COMBO RULES (implemented in checkCombos):
+//   cattail next to sunflower → Dark Magician · cattail next to mushroom → Centaur
+//   2×2 square of mushrooms → Mushroom Man
 
 // ═══════════════════════════════════════════════════════
 // MONSTERS
@@ -1117,8 +1102,13 @@ function plantCost(k){
   const count = S.plantBuyCounts?.[k] ?? 0;
   return Math.round(base * Math.pow(1 + pct/100, count));
 }
+// Nursery items that can be picked right now, in display order (keys 1–9 map onto this list)
+function shopKeys(){
+  return Object.keys(PLANTS).filter(k=>PLANTS[k].unlocked&&!S._pendingReveal?.has(k));
+}
 function renderShop(){
   const ss=document.getElementById('ss');ss.innerHTML='';
+  const hot=shopKeys();
   for(const[k,p]of Object.entries(PLANTS)){
     const available=S.day>p.unlockDay;
     if(!p.unlocked&&!available)continue;
@@ -1140,10 +1130,14 @@ function renderShop(){
       const iconHtml = (k==='mushroom'||k==='lily')
         ? `<canvas class="si-icon" width="28" height="28" data-plant="${k}" style="display:block;margin:0 auto 2px;image-rendering:pixelated"></canvas>`
         : `<span class="si-icon">${p.icon}</span>`;
-      d.innerHTML=`${iconHtml}<div class="si-name">${p.n}</div>`
+      const hk=hot.indexOf(k);
+      d.innerHTML=(hk>=0&&hk<9?`<span class="si-key" aria-hidden="true">${hk+1}</span>`:'')+`${iconHtml}<div class="si-name">${p.n}</div>`
         +upgBadge
         +`<div class="si-cost">🪙${eff}</div>`;
       d.onclick=()=>isTool?selectTool(k):selectPlant(k);
+      d.setAttribute('role','button');d.tabIndex=0;d.setAttribute('aria-pressed',String(sel));
+      d.setAttribute('aria-label',`${p.n}, ${eff} coins${hk>=0&&hk<9?', key '+(hk+1):''}`);
+      d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();d.onclick();}};
     } else {
       const cantAfford=S.coins<p.unlockCost;
       d.className='si locked'+(cantAfford?' broke':'');
@@ -1192,45 +1186,6 @@ function selectPlant(k){
 }
 function cancelPlant(){S.selPlant=null;S.selTool=null;renderShop();document.getElementById('cnb').style.display='none';}
 
-function renderUnlockPanel(){
-  const ug=document.getElementById('ug');ug.innerHTML='';
-  let anyShown=false;
-  for(const[k,p]of Object.entries(PLANTS)){
-    if(p.isTool)continue; // tools handled separately
-    if(p.unlockCost===0&&p.unlocked)continue; // skip free unlocked plants
-    const available=S.day>=p.unlockDay;
-    const cant=S.coins<p.unlockCost;
-    const d=document.createElement('div');
-    if(p.unlocked){
-      d.className='u-item u-owned';
-      d.innerHTML=`<span class="u-icon">${p.icon}</span><div class="u-name">${p.n}</div>
-        <div class="u-desc" style="color:#58a838">✓ Unlocked</div>
-        <div class="u-cost" style="color:#58a838">🪙${p.cost} per plant</div>`;
-    } else if(!available){
-      d.className='u-item u-cantafford';
-      d.innerHTML=`<span class="u-icon" style="filter:grayscale(1)">${p.icon}</span><div class="u-name">${p.n}</div>
-        <div class="u-desc">Available after night ${p.unlockDay}</div>
-        <div class="u-cost" style="color:#886040">🔒 Not yet</div>`;
-    } else {
-      d.className='u-item'+(cant?' u-cantafford':'');
-      d.innerHTML=`<span class="u-icon">${p.icon}</span><div class="u-name">${p.n}</div>
-        <div class="u-desc">Attracts ${DW[p.base]?.n||'dwellers'}</div>
-        <div class="u-cost">🪙${p.unlockCost} to unlock</div>`;
-      if(!cant) d.onclick=()=>unlockPlant(k);
-    }
-    ug.appendChild(d);anyShown=true;
-  }
-  if(!anyShown) ug.innerHTML='<p style="color:#88b858;text-align:center;padding:16px;grid-column:1/-1">All plants unlocked! 🌿</p>';
-}
-function openUnlock(){
-  renderUnlockPanel();
-  document.getElementById('unlockPanel').style.display='block';
-  setMenuOpen(true);
-}
-function closeUnlock(){
-  document.getElementById('unlockPanel').style.display='none';
-  setMenuOpen(false);
-}
 function unlockPlant(k){
   const p=PLANTS[k];
   if(S.coins<p.unlockCost){addLog('Not enough coins!','warn');return;}
@@ -2045,7 +2000,7 @@ function hurtPlant(tile,dmg,wx,wy){
 function hurtHome(dmg){
   const homePos=isoWorld(HOME_C,HOME_R);
   const d=dmg*CFG.monsterDmgToHome;
-  S.health=Math.max(0,S.health-d);updateHUD();
+  S.health=Math.max(0,S.health-d);updateHUD();bumpEl('hpD');
   const hs=worldToScreen(homePos.x,homePos.y);
   spawnFloat(hs.x,hs.y,`-${Math.ceil(d)}`,'#ff2020');
   S.shake=Math.max(S.shake,4);
@@ -2574,31 +2529,26 @@ function triggerGameOver(){
   document.getElementById('goT').textContent=`Night ${S.day} — the swamp fell. ${S.nightKills} monsters slain before the end.`;
   document.getElementById('ovG').style.display='flex';
 }
-function restartGame(){
-  document.getElementById('ovG').style.display='none';
+// Shared by "Try Again" and "Reset": close every panel, clear transient UI, start a fresh game.
+function startFreshGame(){
+  for(const id of ['ovG','ovN','bp','balancePanel','resetConfirm','kitchenPanel','unlockCelebration'])
+    document.getElementById(id).style.display='none';
+  document.getElementById('sideMenu').style.display='none';
+  document.getElementById('cnb').style.display='none';
+  document.getElementById('el').innerHTML='';
+  for(const id of ['bc','wi','ca','boss-warn']) document.getElementById(id).classList.remove('show');
   setNightUI(false);
   document.getElementById('sp').classList.remove('h');
+  document.getElementById('phI').className='pd';document.getElementById('phI').textContent='☀️ DAY';
+  FX.parts.length=0;
+  initGame();                       // new S: paused/menuOpen/buffs/charges/etc. all reset
+  AU.setSuspended(false);
   AU.startDayMusic();
-  
-  document.getElementById('phI').className='pd';document.getElementById('phI').textContent='☀️ DAY';
-  initGame();
-  _updatePauseUI();
+  _updatePauseUI(); updatePwrUI(); renderBuffTray();
 }
+function restartGame(){ startFreshGame(); }
 function resetGame(){
-  // Close all panels
-  document.getElementById('ovG').style.display='none';
-  document.getElementById('ovN').style.display='none';
-  document.getElementById('bp').style.display='none';
-  document.getElementById('balancePanel').style.display='none';
-  document.getElementById('resetConfirm').style.display='none';
-  document.getElementById('kitchenPanel').style.display='none';
-  setNightUI(false);
-  document.getElementById('sp').classList.remove('h');
-  
-  document.getElementById('phI').className='pd';document.getElementById('phI').textContent='☀️ DAY';
-  S.paused=false;S.menuOpen=false;
-  initGame();
-  _updatePauseUI();
+  startFreshGame();
   addLog('🔄 Swamp reset — back to Day 1!','warn');
 }
 
@@ -2718,53 +2668,67 @@ function spawnProjectile(x1,y1,x2,y2,col,type){
 // ═══════════════════════════════════════════════════════
 // HUD
 // ═══════════════════════════════════════════════════════
+// HUD writes go through a tiny cache: the HUD refreshes every frame, but the DOM is only
+// touched when a value actually changes (avoids style recalcs/repaints at 60 fps).
+const _elCache={},_hudVals={};
+const $id=id=>_elCache[id]||(_elCache[id]=document.getElementById(id));
+function hudSet(id,prop,val){
+  const k=id+'|'+prop; if(_hudVals[k]===val) return; _hudVals[k]=val;
+  const el=$id(id); if(!el) return;
+  if(prop==='text') el.textContent=val; else el.style[prop]=val;
+}
 function updateHUD(){
-  document.getElementById('zoomPct').textContent=Math.round(CAM.zoom*100)+'%';
+  hudSet('zoomPct','text',Math.round(CAM.zoom*100)+'%');
   if(S.coinsShown===undefined||S.coins<S.coinsShown) S.coinsShown=S.coins; else S.coinsShown+=Math.ceil((S.coins-S.coinsShown)*0.25);
-  document.getElementById('cD').textContent=S.coinsShown;
-  document.getElementById('hpD').textContent=Math.ceil(S.health);
-  document.getElementById('hpB').style.width=(S.health/S.maxHP*100)+'%';
-  document.getElementById('dB').textContent=`Day ${S.day}`;
-  const totalCap=S.plants.reduce((sum,pl)=>sum+(CFG.plantCosts[pl.type]?.maxDwellers??CFG.plantMaxDwellers??5),0);
-  document.getElementById('dfD').textContent=S.dwellers.filter(d=>d.hp>0).length+(totalCap>0?'/'+totalCap:'');
+  hudSet('cD','text',String(S.coinsShown));
+  hudSet('hpD','text',String(Math.ceil(S.health)));
+  hudSet('hpB','width',(Math.round(S.health/S.maxHP*1000)/10)+'%');
+  hudSet('dB','text',`Day ${S.day}`);
+  let totalCap=0; for(const pl of S.plants) totalCap+=CFG.plantCosts[pl.type]?.maxDwellers??CFG.plantMaxDwellers??5;
+  let aliveD=0; for(const d of S.dwellers) if(d.hp>0) aliveD++;
+  hudSet('dfD','text',aliveD+(totalCap>0?'/'+totalCap:''));
   // Night kill counter
-  const nkHUD=document.getElementById('nightKillHUD');
   if(S.phase==='night'||S.phase==='assembling'){
-    nkHUD.style.display='';
-    document.getElementById('killD').textContent=`${S.nightKills}/${(S.totalSpawn||0)+(S.extraSpawn||0)||'?'}`;
-  } else { nkHUD.style.display='none'; }
+    hudSet('nightKillHUD','display','');
+    hudSet('killD','text',`${S.nightKills}/${(S.totalSpawn||0)+(S.extraSpawn||0)||'?'}`);
+  } else hudSet('nightKillHUD','display','none');
   const t=S.dayTimer/FPS;
   if(S.phase==='night'){
-    document.getElementById('tb').style.width='100%';
-    document.getElementById('tb').style.background='linear-gradient(to right,#5020a0,#8040ff)';
+    hudSet('tb','width','100%');
+    hudSet('tb','background','linear-gradient(to right,#5020a0,#8040ff)');
   } else {
-    document.getElementById('tb').style.width=(S.dayTimer/S.dayTimerMax*100)+'%';
-    document.getElementById('tb').style.background=t>10?'linear-gradient(to right,#ffc000,#ff8000)':'linear-gradient(to right,#ff3000,#ff1000)';
+    hudSet('tb','width',(Math.round(S.dayTimer/S.dayTimerMax*1000)/10)+'%');
+    hudSet('tb','background',t>10?'linear-gradient(to right,#ffc000,#ff8000)':'linear-gradient(to right,#ff3000,#ff1000)');
   }
   const pan=S.pantry||{};
-  document.getElementById('panD').textContent=`${pan.pantry||0}·${pan.season||0}·${pan.sea||0}`;
-  // Cannon HUD
-  const chud=document.getElementById('cannonHUD');
+  hudSet('panD','text',`${pan.pantry||0}·${pan.season||0}·${pan.sea||0}`);
+  // Shrek level HUD
   if(S.cannon?.level>=0){
-    chud.style.display='';
-    document.getElementById('cannonLvlHUD').textContent=`🟢 Lv${S.cannon.level}/${CFG.shrekMaxLevel}`;
-  } else { chud.style.display='none'; }
+    hudSet('cannonHUD','display','');
+    hudSet('cannonLvlHUD','text',`🟢 Lv${S.cannon.level}/${CFG.shrekMaxLevel}`);
+  } else hudSet('cannonHUD','display','none');
 }
 function showCombo(msg){
   const el=document.getElementById('ca');el.textContent=msg;el.classList.add('show');
   setTimeout(()=>el.classList.remove('show'),3200);
 }
 function repositionLog(){
-  const sp=document.getElementById('sp');
-  const el=document.getElementById('el');
-  const ab=document.getElementById('ab');
-  if(!sp||!el)return;
+  const sp=$id('sp');
+  if(!sp)return;
   const nightHUD=(S.phase==='night'||S.phase==='assembling')?78:0;
-  const shopH=sp.classList.contains('h')?nightHUD:sp.offsetHeight;
-  el.style.bottom=(shopH+8)+'px';
-  const pb=document.getElementById('pwrBar'); if(pb) pb.style.bottom=(sp.classList.contains("h")?118:sp.offsetHeight+8)+"px";
-  const bt=document.getElementById('buffTray'); if(bt) bt.style.top=(document.getElementById('hud').offsetHeight+10)+'px';
-  if(ab)ab.style.bottom=(shopH+8)+'px';
+  const hidden=sp.classList.contains('h');
+  const spH=hidden?0:sp.offsetHeight;
+  const shopH=hidden?nightHUD:spH;
+  hudSet('zoom-hint','bottom',(shopH+6)+'px');      // hint sits right above the shop / beat bar…
+  const pwrBottom=hidden?118:spH+8;
+  hudSet('pwrBar','bottom',pwrBottom+'px');
+  // …and the event log stacks above the hint — and above the power bar on narrow screens, where they'd collide
+  const pb=$id('pwrBar'), pwrShown=pb.style.display==='flex';
+  const logBottom=(pwrShown&&W<720)?pwrBottom+pb.offsetHeight+6:shopH+24;
+  hudSet('el','bottom',logBottom+'px');
+  hudSet('buffTray','top',($id('hud').offsetHeight+10)+'px');
+  hudSet('ab','bottom',(shopH+8)+'px');
+  hudSet('sideMenu','bottom',(shopH+8+$id('ab').offsetHeight+6)+'px');
 }
 function addLog(msg,t=''){
   const log=document.getElementById('el');
@@ -2784,9 +2748,17 @@ function toggleSideMenu(){
 }
 function togglePause(){
   if(S.gameOver||S.phase==='between')return;
-  S.paused=!S.paused;
+  setPaused(!S.paused);
+}
+function setPaused(on){
+  S.paused=on;
+  AU.setSuspended(on);          // pause means *everything* stops, music included
   _updatePauseUI();
 }
+// Switching tabs/apps mid-game pauses instead of silently freezing (rAF stops in background tabs)
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&!S.paused&&!S.gameOver&&(S.phase==='day'||S.phase==='night'||S.phase==='assembling')) setPaused(true);
+});
 function setMenuOpen(open){
   S.menuOpen=open;
   _updatePauseUI();
@@ -2853,12 +2825,22 @@ function drawTile(c,r,tile){
   if(tile.type==='water'){
     ctx.beginPath();ctx.moveTo(x,y-hh+4);ctx.lineTo(x+hw-8,y-4);ctx.lineTo(x,y+hh-6);ctx.lineTo(x-hw+8,y-4);
     ctx.closePath();ctx.fillStyle=`rgba(40,120,220,${0.28+0.12*Math.sin(S.tick*0.04+c+r)})`;ctx.fill();
-    if((S.tick+c*5+r*7)%90===0){S.particles.push({t:'ripple',x,y:y-5,r:0,maxR:18,alpha:0.6});}
   }
   if(tile.type==='fire'){
     ctx.beginPath();ctx.moveTo(x,y-hh+4);ctx.lineTo(x+hw-8,y-4);ctx.lineTo(x,y+hh-6);ctx.lineTo(x-hw+8,y-4);
     ctx.closePath();ctx.fillStyle=`rgba(255,60,10,${0.28+0.12*Math.sin(S.tick*0.05+c*2+r)})`;ctx.fill();
-    if(Math.random()<0.022)S.particles.push({t:'steam',x:x+(Math.random()-0.5)*22,y:y-8,vy:-0.9,alpha:0.55,r:3,col:'#ff4800'});
+  }
+  // Placement guidance: softly outline every tile the selected plant / Magic Can can be used on
+  if(S.phase==='day'&&(S.selPlant||S.selTool)&&!isH){
+    const ok=S.selTool?(!!tile.plant||tile.type==='home'):canP;
+    if(ok){
+      const ix=hw*0.82, iy=hh*0.82, a=0.45+0.3*beatPulse();   // inset so neighbouring tiles don't paint over it
+      ctx.beginPath();ctx.moveTo(x,y-iy);ctx.lineTo(x+ix,y);ctx.lineTo(x,y+iy);ctx.lineTo(x-ix,y);ctx.closePath();
+      ctx.fillStyle=`rgba(190,255,110,${a*0.16})`;ctx.fill();
+      ctx.setLineDash([5*CAM.zoom,4*CAM.zoom]);
+      ctx.strokeStyle=`rgba(210,255,130,${a})`;ctx.lineWidth=1.3*CAM.zoom;ctx.stroke();
+      ctx.setLineDash([]);
+    }
   }
   if(tile.type==='stone'){
     ctx.fillStyle='rgba(160,160,140,0.14)';
@@ -2877,13 +2859,13 @@ function drawTile(c,r,tile){
 }
 
 function drawPlant(p){
-  const{x,y}=iso(p.col,p.row);p.age++;
+  const{x,y}=iso(p.col,p.row);if(!FROZEN)p.age++;
   const sway=Math.sin(p.age*0.04)*1.8;
   const icon=PLANTS[p.type].icon;
   const upgLvl=p.upgradeLevel||0;
   // Real visual scale: Lv1=base, Lv2=1.3×, Lv3=1.6×, Lv4=1.9×
   const pop=p.age<30?1+0.55*Math.exp(-p.age/7)*Math.cos(p.age*0.45):1;
-  if(p.upgFx>0){p.upgFx--;}
+  if(p.upgFx>0&&!FROZEN){p.upgFx--;}
   const scale=(1+upgLvl*0.30)*pop*(p.upgFx>0?1+0.25*Math.sin(p.upgFx*0.5):1);
   const fontSize=Math.round(20*CAM.zoom*scale);
 
@@ -3017,7 +2999,6 @@ function drawRobinSprite(d, s, bob, dScale=1){
 }
 
 function drawShrek(){
-  if(S.phase==='victory'||S.phase==='dead') return;
   const sh = S.shrek;
   if(!sh || !IMG['shrek']) return;
 
@@ -3032,13 +3013,13 @@ function drawShrek(){
   if(sh._prevHP === undefined) sh._prevHP = sh.hp;
   if(sh.hp < sh._prevHP){ sh._hurtTimer = 20; }
   sh._prevHP = sh.hp;
-  if(sh._hurtTimer > 0) sh._hurtTimer--;
+  if(sh._hurtTimer > 0 && !FROZEN) sh._hurtTimer--;
 
   // ── Roar on first sight of enemy (wander→chase transition) ──
   if(sh._prevState === undefined) sh._prevState = sh.state;
   if(sh.state === 'chase' && sh._prevState !== 'chase') sh._roarTimer = 28;
   sh._prevState = sh.state;
-  if(sh._roarTimer > 0) sh._roarTimer--;
+  if(sh._roarTimer > 0 && !FROZEN) sh._roarTimer--;
 
   // ── House states: invisible inside, fade on enter/exit ─
   const st = sh.state || 'home';
@@ -3252,8 +3233,6 @@ function drawDweller(d){
     ctx.fillStyle='rgba(0,0,0,0.72)';ctx.fillRect(bx-tw/2-2,by-7*z,tw+4,9*z);
     ctx.fillStyle='#ffe040';ctx.textAlign='center';ctx.fillText(lvlLabel,bx,by);
   }
-  // healing sparkle
-  if(d.healingAt&&S.phase==='day'&&S.tick%20===0) spawnFloat(s.x,s.y-18*z,'+','#60ff90');
 }
 
 function drawMonster(m){
@@ -3321,60 +3300,185 @@ function drawLoot(){
   }
 }
 
+// ── Particle simulation: runs once per fixed step, so effects freeze while paused ──
+const MAX_PARTICLES=450;
+function updateParticles(){
+  const P=S.particles;
+  for(let i=0,n=P.length;i<n;i++){
+    const p=P[i];
+    switch(p.t){
+      case 'txt': if(p.s0!==undefined) p.s+=(p.s0-p.s)*0.25; p.y+=p.vy;p.vy*=0.96;p.alpha-=0.02; break;
+      case 'coin': case 'food': {
+        p.k++; if(p.k<0) break;
+        const T=p.t==='coin'?32:44, t=Math.min(1,p.k/T), e=t*t*(3-2*t);
+        p.cx=p.sx+(p.tx-p.sx)*e; p.cy=p.sy+(p.ty-p.sy)*e+Math.sin(t*Math.PI)*p.arc; p.prog=t;
+        if(p.t==='food'&&p.k%3===0) P.push({t:'b',x:p.cx,y:p.cy,vx:(Math.random()-.5),vy:(Math.random()-.5),col:'#ffe890',alpha:0.9,r:2.5});
+        if(t>=1){p.alpha=0; if(p.t==='coin'){bumpEl('cD');if(Math.random()<0.5)AU.playCoinTick();} else {bumpEl('pantryHUD');AU.playPickup();spawnFloat(p.tx,p.ty+26,`+1 ${FOOD_EMO[p.cat]}`,'#ffe890',1.2);}}
+        break;
+      }
+      case 'b': p.x+=p.vx;p.y+=p.vy;p.vy+=0.1;p.alpha-=0.026;p.r*=0.96; break;
+      case 'ripple': p.r+=0.6;p.alpha-=0.025; break;
+      case 'ring': p.r+=(p.maxR-p.r)*0.16+0.5;p.alpha-=0.035; break;
+      case 'flash': p.age++;p.alpha=Math.max(0,1-p.age/7); break;
+      case 'steam': p.y+=p.vy;p.r+=0.05;p.alpha-=0.018; break;
+    }
+  }
+  let w=0; for(const p of P) if(p.alpha>0.02) P[w++]=p;   // compact in place (no per-step array allocation)
+  P.length=w;
+  if(P.length>MAX_PARTICLES) P.splice(0,P.length-MAX_PARTICLES);
+}
+// "#rrggbb" → "r,g,b" (cached — flash particles used to re-parse their colour every frame)
+const _rgbCache={};
+function hexRgb(hex){ return _rgbCache[hex]||(_rgbCache[hex]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)).join(',')); }
 function drawParticles(){
   const z=Math.max(0.85,Math.min(1.6,CAM.zoom));
   for(const p of S.particles){
+    if((p.t==='coin'||p.t==='food')&&!(p.k>=0&&p.cx!==undefined)) continue;
     ctx.save();ctx.globalAlpha=Math.max(0,p.alpha);
     if(p.t==='txt'){
-      const sc=p.s||1; if(p.s0!==undefined) p.s+=(p.s0-p.s)*0.25;
+      const sc=p.s||1;
       ctx.translate(p.x,p.y);ctx.scale(sc,sc);
       ctx.font=`900 ${Math.round(11*z)}px Crimson Pro,serif`;ctx.textAlign='center';
       ctx.lineWidth=3.2;ctx.strokeStyle='rgba(0,0,0,0.8)';ctx.strokeText(p.txt,0,0);
-      ctx.fillStyle=p.col;ctx.fillText(p.txt,0,0);p.y+=p.vy;p.vy*=0.96;p.alpha-=0.02;
+      ctx.fillStyle=p.col;ctx.fillText(p.txt,0,0);
     }
-    else if(p.t==='coin'||p.t==='food'){
-      p.k++; if(p.k<0){ctx.restore();continue;}
-      const T=p.t==='coin'?32:44, t=Math.min(1,p.k/T), e=t*t*(3-2*t);
-      const x=p.sx+(p.tx-p.sx)*e, y=p.sy+(p.ty-p.sy)*e+Math.sin(t*Math.PI)*p.arc;
-      if(p.t==='coin'){
-        ctx.translate(x,y);ctx.scale(Math.abs(Math.cos(p.k*0.35))*0.9+0.1,1);
-        ctx.fillStyle='#ffd23a';ctx.strokeStyle='#8a5a00';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(0,0,5,0,Math.PI*2);ctx.fill();ctx.stroke();
-        ctx.fillStyle='#fff6b0';ctx.fillRect(-1,-3,2,4);
-      } else {
-        const sz=26+Math.sin(t*Math.PI)*18;
-        ctx.globalAlpha=0.35;ctx.fillStyle='#fff0a0';ctx.beginPath();ctx.arc(x,y,sz*0.7,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
-        drawFood(ctx,p.cat,p.idx,x-sz/2,y-sz/2,sz);
-        if(p.k%3===0) S.particles.push({t:'b',x,y,vx:(Math.random()-.5),vy:(Math.random()-.5),col:'#ffe890',alpha:0.9,r:2.5});
-      }
-      if(t>=1){p.alpha=0; if(p.t==='coin'){bumpEl('cD');if(Math.random()<0.5)AU.playCoinTick();} else {bumpEl('pantryHUD');AU.playPickup();spawnFloat(p.tx,p.ty+26,`+1 ${FOOD_EMO[p.cat]}`,'#ffe890',1.2);}}
+    else if(p.t==='coin'){
+      ctx.translate(p.cx,p.cy);ctx.scale(Math.abs(Math.cos(p.k*0.35))*0.9+0.1,1);
+      ctx.fillStyle='#ffd23a';ctx.strokeStyle='#8a5a00';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(0,0,5,0,Math.PI*2);ctx.fill();ctx.stroke();
+      ctx.fillStyle='#fff6b0';ctx.fillRect(-1,-3,2,4);
     }
-    else if(p.t==='b'){ctx.fillStyle=p.col;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();p.x+=p.vx;p.y+=p.vy;p.vy+=0.1;p.alpha-=0.026;p.r*=0.96;}
-    else if(p.t==='ripple'){ctx.strokeStyle=`rgba(60,180,150,${p.alpha})`;ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(p.x,p.y,p.r,p.r*0.35,0,0,Math.PI*2);ctx.stroke();p.r+=0.6;p.alpha-=0.025;}
+    else if(p.t==='food'){
+      const sz=26+Math.sin(p.prog*Math.PI)*18;
+      ctx.globalAlpha=0.35;ctx.fillStyle='#fff0a0';ctx.beginPath();ctx.arc(p.cx,p.cy,sz*0.7,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
+      drawFood(ctx,p.cat,p.idx,p.cx-sz/2,p.cy-sz/2,sz);
+    }
+    else if(p.t==='b'){ctx.fillStyle=p.col;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();}
+    else if(p.t==='ripple'){ctx.strokeStyle=`rgba(60,180,150,${p.alpha})`;ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(p.x,p.y,p.r,p.r*0.35,0,0,Math.PI*2);ctx.stroke();}
     else if(p.t==='ring'){
       ctx.strokeStyle=p.col||'#ffffff';ctx.lineWidth=(p.sound?3:2)*CAM.zoom;
       ctx.beginPath();ctx.ellipse(p.x,p.y,p.r,p.r*0.5,0,0,Math.PI*2);ctx.stroke();
       if(p.sound){ctx.beginPath();ctx.ellipse(p.x,p.y,p.r*0.8,p.r*0.4,0,0,Math.PI*2);ctx.stroke();}
-      p.r+=(p.maxR-p.r)*0.16+0.5;p.alpha-=0.035;
     }
     else if(p.t==='flash'){
-      p.age++;p.alpha=Math.max(0,1-p.age/7);
-      const r=(6+p.age*2)*CAM.zoom;
-      const fc=p.col||'#ffdc50';
-      const fr=parseInt(fc.slice(1,3),16),fg=parseInt(fc.slice(3,5),16),fb=parseInt(fc.slice(5,7),16);
-      ctx.strokeStyle=`rgba(${fr},${fg},${fb},${p.alpha})`;ctx.lineWidth=1.5;
+      const r=(6+p.age*2)*CAM.zoom, rgb=hexRgb(p.col||'#ffdc50');
+      ctx.strokeStyle=`rgba(${rgb},${p.alpha})`;ctx.lineWidth=1.5;
       for(let a=0;a<5;a++){const ang=a*Math.PI*2/5+p.age*0.3;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x+Math.cos(ang)*r,p.y+Math.sin(ang)*r*0.5);ctx.stroke();}
-      ctx.beginPath();ctx.arc(p.x,p.y,3*CAM.zoom,0,Math.PI*2);ctx.fillStyle=`rgba(${fr},${fg},${fb},${p.alpha*0.7})`;ctx.fill();
+      ctx.beginPath();ctx.arc(p.x,p.y,3*CAM.zoom,0,Math.PI*2);ctx.fillStyle=`rgba(${rgb},${p.alpha*0.7})`;ctx.fill();
     }
-    else if(p.t==='steam'){ctx.fillStyle=`rgba(${p.col?'255,80,20':'220,120,60'},${p.alpha})`;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();p.y+=p.vy;p.r+=0.05;p.alpha-=0.018;}
+    else if(p.t==='steam'){ctx.fillStyle=`rgba(${p.col?'255,80,20':'220,120,60'},${p.alpha})`;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();}
     ctx.restore();
   }
-  S.particles=S.particles.filter(p=>p.alpha>0.02);
-  if(S.particles.length>450) S.particles.splice(0,S.particles.length-450);
 }
 
+// Particles/projectiles are stored in screen space. When the camera pans or zooms,
+// move them with the board instead of leaving them floating where they were spawned.
+function reanchorScreenFx(ox,oy,oz){
+  const k=CAM.zoom/oz;
+  const mx=x=>CAM.x+(x-ox)*k, my=y=>CAM.y+(y-oy)*k;
+  for(const p of S.particles){
+    if(p.t==='coin'||p.t==='food'){ p.sx=mx(p.sx); p.sy=my(p.sy); continue; } // destination is the HUD: only the origin moves
+    p.x=mx(p.x); p.y=my(p.y);
+    if(p.t==='ring'||p.t==='ripple'){ p.r*=k; if(p.maxR) p.maxR*=k; }
+  }
+  for(const p of S.projectiles){ p.x=mx(p.x); p.y=my(p.y); p.dist*=k; p.trav*=k; p.spd*=k; }
+}
+
+// Ambient effects spawned by the simulation (used to be spawned from draw code, which kept
+// firing every frame while paused because S.tick stood still on a matching value).
+function tickAmbientFx(){
+  for(let r=0;r<GROWS;r++)for(let c=0;c<GCOLS;c++){
+    const type=S.grid[r]?.[c]?.type;
+    if(type==='water'&&(S.tick+c*5+r*7)%90===0){const q=iso(c,r);S.particles.push({t:'ripple',x:q.x,y:q.y-5,r:0,maxR:18,alpha:0.6});}
+    else if(type==='fire'&&Math.random()<0.022){const q=iso(c,r);S.particles.push({t:'steam',x:q.x+(Math.random()-0.5)*22,y:q.y-8,vy:-0.9,alpha:0.55,r:3,col:'#ff4800'});}
+  }
+  if(S.phase==='day'&&S.tick%20===0){
+    for(const d of S.dwellers){ if(d.healingAt&&d.hp>0&&!d.dying){const s=worldToScreen(d.wx,d.wy);spawnFloat(s.x,s.y-18*CAM.zoom,'+','#60ff90');} }
+  }
+  updateFireflies();
+}
+
+// ── Fireflies: a few soft glows drifting over the swamp (world space, brighter at night) ──
+const FIREFLIES=[];
+let _glowSprite=null;
+function glowSprite(){
+  if(_glowSprite) return _glowSprite;
+  const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');
+  const gr=g.createRadialGradient(16,16,0,16,16,16);
+  gr.addColorStop(0,'rgba(255,255,200,1)');gr.addColorStop(0.25,'rgba(220,255,120,0.75)');gr.addColorStop(1,'rgba(160,255,60,0)');
+  g.fillStyle=gr;g.fillRect(0,0,32,32);
+  return _glowSprite=c;
+}
+function updateFireflies(){
+  if(!FIREFLIES.length){
+    for(let i=0;i<16;i++){const c=2+Math.random()*(GCOLS-2.5),r=Math.random()*(GROWS-1);const p=isoWorld(c,r);
+      FIREFLIES.push({wx:p.x,wy:p.y-10-Math.random()*30,ph:Math.random()*6.28,sp:0.6+Math.random()*0.8});}
+  }
+  for(const f of FIREFLIES){
+    f.ph+=0.02*f.sp;
+    f.wx+=Math.cos(f.ph*1.3)*0.25*f.sp; f.wy+=Math.sin(f.ph)*0.18*f.sp;
+  }
+}
+function drawFireflies(isNight){
+  if(!FIREFLIES.length) return;
+  const g=glowSprite(), z=CAM.zoom;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  for(const f of FIREFLIES){
+    const tw=0.5+0.5*Math.sin(f.ph*3.1);
+    ctx.globalAlpha=(isNight?0.75:0.28)*tw;
+    const s=worldToScreen(f.wx,f.wy), sz=(isNight?16:11)*z;
+    ctx.drawImage(g,s.x-sz/2,s.y-sz/2,sz,sz);
+  }
+  ctx.restore();
+}
+
+// ── Ghost of the selected plant on the hovered tile + cost tag ──
+function drawPlacementPreview(){
+  if(S.phase!=='day'||!S.selPlant||!S.hoverTile) return;
+  const {col,row}=S.hoverTile, tile=S.grid[row]?.[col], p=PLANTS[S.selPlant];
+  if(!tile||!p) return;
+  const ok=!tile.plant&&(p.terrain.includes(tile.type)||p.terrain.includes('any'));
+  const {x,y}=iso(col,row), z=CAM.zoom;
+  ctx.save();
+  ctx.globalAlpha=ok?0.6+0.2*beatPulse():0.35;
+  const spr=S.selPlant==='mushroom'?IMG.mushroom_sprite:S.selPlant==='lily'?IMG.lily_sprite:null;
+  if(spr){ctx.imageSmoothingEnabled=false;const s=29*z;ctx.drawImage(spr,x-s/2,y-11-s*0.88,s,s);ctx.imageSmoothingEnabled=true;}
+  else {ctx.font=`${Math.round(20*z)}px serif`;ctx.textAlign='center';ctx.fillText(p.icon,x,y-5);}
+  ctx.globalAlpha=1;
+  const label=ok?`🪙${plantCost(S.selPlant)}`:'✕';
+  ctx.font=`bold ${Math.round(9*Math.max(0.9,z))}px Cinzel,serif`;ctx.textAlign='center';
+  ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,0.85)';ctx.strokeText(label,x,y+16*z);
+  ctx.fillStyle=ok?(S.coins>=plantCost(S.selPlant)?'#ffe060':'#ff8060'):'#ff6050';ctx.fillText(label,x,y+16*z);
+  ctx.restore();
+}
+
+// ── Screen-space vignette for depth + red pulse when the hut is in danger ──
+let _vigGrad=null,_vigKey='';
+function drawVignette(){
+  const key=W+'x'+H;
+  if(_vigKey!==key){
+    _vigGrad=ctx.createRadialGradient(W/2,H*0.48,Math.min(W,H)*0.35,W/2,H*0.48,Math.hypot(W,H)*0.62);
+    _vigGrad.addColorStop(0,'rgba(0,0,0,0)');_vigGrad.addColorStop(1,'rgba(0,0,0,0.5)');_vigKey=key;
+  }
+  ctx.fillStyle=_vigGrad;ctx.fillRect(0,0,W,H);
+  const hpFrac=S.health/S.maxHP;
+  if((S.phase==='night'||S.phase==='assembling')&&hpFrac<0.35&&!S.gameOver){
+    ctx.save();
+    ctx.globalAlpha=(0.35-hpFrac)/0.35*(0.55+0.45*Math.sin(S.tick*0.12))*(REDUCED_MOTION?0.5:1);
+    ctx.globalCompositeOperation='source-over';
+    const g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.3,W/2,H/2,Math.hypot(W,H)*0.6);
+    g.addColorStop(0,'rgba(160,0,0,0)');g.addColorStop(1,'rgba(200,0,0,0.85)');
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    ctx.restore();
+  }
+}
+
+function updateProjectiles(){
+  const P=S.projectiles; let w=0;
+  for(const p of P){ p.trav+=p.spd; if(p.trav<p.dist+10) P[w++]=p; }
+  P.length=w;
+}
 function drawProjectiles(){
   for(const p of S.projectiles){
-    p.trav+=p.spd;
     const cx=p.x+Math.cos(p.ang)*p.trav,cy=p.y+Math.sin(p.ang)*p.trav;
     const col=p.col||'#c8f840';
     // Glow tint matches projectile colour
@@ -3401,7 +3505,6 @@ function drawProjectiles(){
       ctx.beginPath();ctx.arc(cx,cy,r*1.9,0,Math.PI*2);ctx.fillStyle=glow;ctx.fill();
     }
   }
-  S.projectiles=S.projectiles.filter(p=>p.trav<p.dist+10);
 }
 function drawForestFog(){
   const g=ctx.createLinearGradient(0,0,W*0.30,0);
@@ -3547,7 +3650,7 @@ function drawRhythmHUD(){
   ctx.fillStyle='rgba(8,6,20,0.78)';ctx.strokeStyle='rgba(176,140,255,0.55)';ctx.lineWidth=1.5;
   ctx.beginPath();ctx.roundRect?ctx.roundRect(x0,y0,pw,ph,14):ctx.rect(x0,y0,pw,ph);ctx.fill();ctx.stroke();
   // frog drummer
-  if(S.drumAnim>0)S.drumAnim--;
+  if(S.drumAnim>0&&!FROZEN)S.drumAnim--;
   drawFrog(x0+30,y0+ph-10,1.15,bp,(S.drumAnim||0)>4);
   // beat lamps
   const lx=x0+64, ly=y0+18;
@@ -3576,7 +3679,7 @@ function drawRhythmHUD(){
   ctx.fillText(S.streak>=8?`IN THE GROOVE ×${S.streak}  (+${Math.round(CFG.grooveAtkBonus*100)}% atk spd)`:`GROOVE → ⚡ POWER CHARGE   ·   F / tap on the beat`,gx,gy+gh+11);
   // judgement pop
   if(S.judge&&S.judge.t>0){
-    const j=S.judge;j.t--;
+    const j=S.judge;if(!FROZEN)j.t--;
     const k=Math.min(1,(36-j.t)/6);
     ctx.save();ctx.translate(x0+pw*0.62,y0-14);ctx.scale(0.6+0.4*k+(j.txt==='PERFECT'?0.15*Math.sin(j.t*0.5):0),0.6+0.4*k);
     ctx.globalAlpha=Math.min(1,j.t/10);
@@ -3595,7 +3698,7 @@ function drawRoarFx(){
   ctx.strokeStyle='#a0ff40';ctx.lineWidth=6*(1-t)+1;
   for(let i=0;i<3;i++){const r=(t*900-i*60)*CAM.zoom;if(r>0){ctx.beginPath();ctx.ellipse(s.x,s.y-10,r,r*0.55,0,0,Math.PI*2);ctx.stroke();}}
   ctx.restore();
-  if(!(S.paused||S.menuOpen)) S.roarFx--;
+  if(!FROZEN) S.roarFx--;
 }
 
 function drawNightOverlay(){
@@ -3607,9 +3710,6 @@ function drawNightOverlay(){
   }ctx.globalAlpha=1;
 }
 
-// ═══════════════════════════════════════════════════════
-// MAIN LOOP
-// ═══════════════════════════════════════════════════════
 // ═══════════════════════════════════════════════════════
 // STORED GROOVE POWERS — fill the groove, bank a charge, spend it when YOU want
 // ═══════════════════════════════════════════════════════
@@ -3668,9 +3768,13 @@ function updatePwrUI(){
 // ═══════════════════════════════════════════════════════
 // FX OVERLAY — confetti / coin showers above every panel
 // ═══════════════════════════════════════════════════════
-const FX={cv:null,c:null,parts:[],running:false};
+const FX={cv:null,c:null,parts:[],running:false,last:0};
 function fxInit(){FX.cv=document.getElementById('fx');FX.c=FX.cv.getContext('2d');fxResize();addEventListener('resize',fxResize);}
-function fxResize(){if(!FX.cv)return;FX.cv.width=innerWidth;FX.cv.height=innerHeight;}
+function fxResize(){
+  if(!FX.cv)return;
+  FX.cv.width=Math.round(innerWidth*DPR);FX.cv.height=Math.round(innerHeight*DPR);
+  FX.c.setTransform(DPR,0,0,DPR,0,0);
+}
 function fxBurstAt(x,y,n,cols,power=1){
   if(!FX.c) return;
   for(let i=0;i<n;i++){
@@ -3678,19 +3782,21 @@ function fxBurstAt(x,y,n,cols,power=1){
     FX.parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-4*power,r:3+Math.random()*4,rot:Math.random()*6,vr:(Math.random()-.5)*.4,
       col:cols[Math.floor(Math.random()*cols.length)],life:70+Math.random()*50,sq:Math.random()<.5});
   }
-  if(!FX.running){FX.running=true;requestAnimationFrame(fxLoop);}
+  if(!FX.running){FX.running=true;FX.last=0;requestAnimationFrame(fxLoop);}
 }
 function fxConfetti(n=120){ for(let i=0;i<6;i++) fxBurstAt(innerWidth*(0.1+0.16*i),innerHeight*0.25,n/6,['#ff5050','#ffe040','#50e0ff','#a0ff50','#ff70e0','#ffffff'],1.1); }
-function fxLoop(){
-  const c=FX.c; c.clearRect(0,0,FX.cv.width,FX.cv.height);
+function fxLoop(ts){
+  // Confetti is cosmetic and runs on its own rAF; scale by real time so it looks the same at 60 and 144 Hz.
+  const k=FX.last?Math.min(3,(ts-FX.last)/STEP_MS):1; FX.last=ts;
+  const c=FX.c; c.clearRect(0,0,innerWidth,innerHeight);
   for(const p of FX.parts){
-    p.x+=p.vx;p.y+=p.vy;p.vy+=0.22;p.vx*=0.985;p.rot+=p.vr;p.life--;
+    p.x+=p.vx*k;p.y+=p.vy*k;p.vy+=0.22*k;p.vx*=Math.pow(0.985,k);p.rot+=p.vr*k;p.life-=k;
     c.save();c.globalAlpha=Math.min(1,p.life/25);c.translate(p.x,p.y);c.rotate(p.rot);c.fillStyle=p.col;
     if(p.sq)c.fillRect(-p.r,-p.r*0.5,p.r*2,p.r);else{c.beginPath();c.arc(0,0,p.r*0.7,0,Math.PI*2);c.fill();}
     c.restore();
   }
-  FX.parts=FX.parts.filter(p=>p.life>0&&p.y<FX.cv.height+30);
-  if(FX.parts.length) requestAnimationFrame(fxLoop); else {FX.running=false;c.clearRect(0,0,FX.cv.width,FX.cv.height);}
+  FX.parts=FX.parts.filter(p=>p.life>0&&p.y<innerHeight+30);
+  if(FX.parts.length) requestAnimationFrame(fxLoop); else {FX.running=false;c.clearRect(0,0,innerWidth,innerHeight);}
 }
 function bumpEl(id){const e=document.getElementById(id);if(!e)return;e.classList.remove('bump');void e.offsetWidth;e.classList.add('bump');}
 function hudTarget(id){
@@ -3720,7 +3826,7 @@ function onKillJuice(m,p){
 }
 function drawComboHUD(){
   if(!(S.comboShowT>0)||(S.combo||0)<3) return;
-  if(!(S.paused||S.menuOpen)) S.comboShowT--;
+  if(!FROZEN) S.comboShowT--;
   const k=Math.min(1,(70-S.comboShowT)/6), sc=0.7+0.5*(1-k)+Math.min(0.6,S.combo*0.02);
   ctx.save();ctx.translate(W/2,92);ctx.scale(sc,sc);ctx.globalAlpha=Math.min(1,S.comboShowT/15);
   const hue=(S.combo*23)%360;
@@ -3831,8 +3937,24 @@ function renderBuffTray(){
   const t=document.getElementById('buffTray'); if(t) t.innerHTML=(S.phase==='day'||S.phase==='night'||S.phase==='assembling')?html:'';
 }
 
-let _lastFrameTime=0;
-// One simulation step (1/60 s). Separate from drawing so it can also be fast-forwarded.
+// ═══════════════════════════════════════════════════════
+// MAIN LOOP — fixed 60 Hz simulation, decoupled from the display refresh rate
+// ═══════════════════════════════════════════════════════
+// All gameplay numbers (speeds, timers, beat lengths) are tuned "per 1/60 s step".
+// The loop accumulates real elapsed time and runs as many fixed steps as fit, so the
+// game plays at the same speed on 30, 60, 120 or 144 Hz screens and after frame drops.
+const STEP_MS=1000/FPS;
+const MAX_CATCHUP_STEPS=5;   // after a long stall, catch up ≤ ~83 ms instead of fast-forwarding
+let _lastFrameTime=0,_accum=0,FROZEN=false,_renderN=0;
+const _lastCam={...CAM};   // camera as of the last render (resize() has already centred CAM)
+
+// Full-screen dialogs that should stop the clock (otherwise day 1 ticks away behind the welcome card).
+// Each of these is shown/hidden through its inline style, so no getComputedStyle per frame is needed.
+const BLOCKING_OVERLAYS=['ovW','unlockCelebration','resetConfirm'].map(id=>document.getElementById(id));
+function isBlockingOverlayOpen(){ return BLOCKING_OVERLAYS.some(el=>el&&el.style.display&&el.style.display!=='none'); }
+function isSimFrozen(){ return S.paused||S.menuOpen||isBlockingOverlayOpen(); }
+
+// One simulation step (1/60 s). Separate from drawing so it can also be fast-forwarded (and tested).
 function stepLogic(){
   S.tick++; tickBeat();
   if(S.phase==='day'){
@@ -3842,38 +3964,59 @@ function stepLogic(){
   }
   if(S.phase==='assembling'){updateDwellersDay();updateAssembly();updateShrek();}
   if(S.phase==='night'){updateNight();}
+  tickAmbientFx();
+  updateProjectiles();
+  updateParticles();
+  if(S.shake>0.5) S.shake*=0.86; else S.shake=0;
 }
-const FRAME_MS=1000/FPS; // ~16.67ms at 60fps
-function loop(timestamp){
-  repositionLog();
-  // Cap to FPS — skip logic/draw if not enough time has passed
-  const elapsed=timestamp-_lastFrameTime;
-  if(elapsed<FRAME_MS*0.9){requestAnimationFrame(loop);return;}
-  _lastFrameTime=timestamp-(elapsed%FRAME_MS);
 
+function render(){
+  // Effects live in screen space; keep them glued to the board while the player pans/zooms.
+  if(_lastCam.x!==CAM.x||_lastCam.y!==CAM.y||_lastCam.zoom!==CAM.zoom){
+    reanchorScreenFx(_lastCam.x,_lastCam.y,_lastCam.zoom);
+    _lastCam.x=CAM.x;_lastCam.y=CAM.y;_lastCam.zoom=CAM.zoom;
+  }
+  ctx.setTransform(DPR,0,0,DPR,0,0);
   const isNight=S.phase==='night'||S.phase==='between'||S.phase==='gameover'||S.phase==='assembling';
-  const isPaused=S.paused||S.menuOpen;
   drawBackdrop(isNight);
   // screen shake (boss hits, roar)
   ctx.save();
-  if(S.shake>0.5){ctx.translate((Math.random()-0.5)*S.shake,(Math.random()-0.5)*S.shake);if(!isPaused)S.shake*=0.86;} else S.shake=0;
+  if(S.shake>0.5){const sk=S.shake*(REDUCED_MOTION?0.3:1);ctx.translate((Math.random()-0.5)*sk,(Math.random()-0.5)*sk);}
   for(let r=0;r<GROWS;r++)for(let c=0;c<GCOLS;c++)drawTile(c,r,S.grid[r][c]);
   if(S.phase!=='between'){drawGates();drawWildernessGate();}
   drawForestFog();
   if(isNight)drawNightOverlay();
   for(const p of S.plants)if(S.grid[p.row]?.[p.col]?.plant)drawPlant(p);
+  drawPlacementPreview();
   // depth-sort without cloning every entity each frame
   const ents=S.dwellers.concat(S.monsters).sort((a,b)=>a.wy-b.wy);
   for(const e of ents) e.sk?drawMonster(e):drawDweller(e);
   drawShrek();
+  drawFireflies(isNight);
   drawRoarFx();
   drawLoot();
   drawProjectiles();drawParticles();
   ctx.restore();
+  drawVignette();
   drawRhythmHUD();
   drawComboHUD();
-  if(!isPaused){ stepLogic(); if(S.tick%5===0||S.phase==='night') updateHUD(); }
+}
+
+function loop(timestamp){
   requestAnimationFrame(loop);
+  if(!_lastFrameTime) _lastFrameTime=timestamp;
+  let elapsed=timestamp-_lastFrameTime; _lastFrameTime=timestamp;
+  if(elapsed>250) elapsed=STEP_MS;          // tab was hidden / debugger pause: resume, don't fast-forward
+  _accum+=elapsed;
+  if(_accum<STEP_MS*0.9) return;            // high-refresh display: nothing new to simulate or draw yet
+  FROZEN=isSimFrozen();
+  let steps=0;
+  while(_accum>=STEP_MS*0.9&&steps<MAX_CATCHUP_STEPS){ _accum-=STEP_MS; steps++; if(!FROZEN) stepLogic(); }
+  if(steps>=MAX_CATCHUP_STEPS) _accum=0;     // still behind (very slow device): drop the backlog
+  _accum=Math.max(-STEP_MS,_accum);
+  render();
+  if(!FROZEN) updateHUD();
+  if((_renderN++&3)===0) repositionLog();   // layout reads are not needed every frame
 }
 
 // ═══════════════════════════════════════════════════════
@@ -4337,6 +4480,7 @@ function renderBalMonsters(el){
 
 function showUnlockCelebration(plantKey){
   const p=PLANTS[plantKey]; if(!p) return;
+  if(!S._pendingReveal?.has(plantKey)) return;   // stale timer from a game that was restarted
   const cel=document.getElementById('unlockCelebration');
   cel.dataset.plantKey=plantKey; // track which plant for closeUnlockCelebration
   // Use sprite canvas for mushroom/lily icon, emoji otherwise
@@ -4356,7 +4500,7 @@ function showUnlockCelebration(plantKey){
   // Burst particles
   for(let i=0;i<40;i++) setTimeout(()=>{
     const cols=['#c8f060','#ffe040','#80ff80','#40ffcc','#ffffff','#a0ff40'];
-    S.particles.push({t:'b',x:Math.random()*canvas.width,y:Math.random()*canvas.height,
+    S.particles.push({t:'b',x:Math.random()*W,y:Math.random()*H,
       vx:(Math.random()-0.5)*5,vy:-3-Math.random()*5,
       r:3+Math.random()*5,col:cols[Math.floor(Math.random()*cols.length)],alpha:1});
   },i*40);
@@ -4378,9 +4522,15 @@ function closeWelcome(){
 document.getElementById('drumBtn').addEventListener('pointerdown',e=>{e.preventDefault();drumHit();});
 // ── Keyboard: Space to pause, F/J = drum, Escape to close menus ──
 document.addEventListener('keydown', e => {
-  if(e.code === 'Space' && !['INPUT','TEXTAREA'].includes(e.target.tagName)){
+  const typing=['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName);
+  if(e.code === 'Space' && !typing){
     e.preventDefault();
+    if(document.getElementById('ovW').style.display!=='none'){ closeWelcome(); return; }
     togglePause();
+  }
+  if(!typing&&!e.repeat&&/^Digit[1-9]$/.test(e.code)&&S.phase==='day'&&!isSimFrozen()){
+    const k=shopKeys()[+e.code.slice(5)-1];
+    if(k){ PLANTS[k].isTool?selectTool(k):selectPlant(k); }
   }
   if(e.code==='KeyR'&&!e.repeat&&!['INPUT','TEXTAREA'].includes(e.target.tagName)) useRoar();
   if(e.code==='KeyV'&&!e.repeat&&!['INPUT','TEXTAREA'].includes(e.target.tagName)) useRevive();
@@ -4388,12 +4538,20 @@ document.addEventListener('keydown', e => {
     e.preventDefault(); drumHit();
   }
   if(e.code === 'Escape'){
-    if(document.getElementById('kitchenPanel').style.display==='block') closeKitchen();
-    else if(document.getElementById('bp').style.display==='block') closeBestiary();
-    else if(document.getElementById('balancePanel').style.display==='block') closeBalance();
+    const shown=id=>{const d=document.getElementById(id).style.display;return d&&d!=='none';};
+    if(shown('unlockCelebration')) closeUnlockCelebration();
+    else if(shown('resetConfirm')) document.getElementById('resetConfirm').style.display='none';
+    else if(shown('kitchenPanel')) closeKitchen();
+    else if(shown('bp')) closeBestiary();
+    else if(shown('balancePanel')) closeBalance();
+    else if(shown('sideMenu')) toggleSideMenu();
+    else if(S.selPlant||S.selTool) cancelPlant();
     else if(S.paused) togglePause();
   }
 });
+document.addEventListener('keydown',()=>AU.init(),{once:true});
+// Right-click on the board cancels the current plant / Magic Can selection
+canvas.addEventListener('contextmenu',e=>{ if(S.selPlant||S.selTool){ e.preventDefault(); cancelPlant(); } });
 
 // ═══════════════════════════════════════════════════════
 // AUDIO — Web Audio synthesized sounds & ambient music
@@ -4628,8 +4786,9 @@ const AU=(()=>{
     return musicOn;
   }
   function toggleSfx(){sfxOn=!sfxOn;return sfxOn;}
+  function setSuspended(on){ if(!ctx) return; try{ on?ctx.suspend():ctx.resume(); }catch(e){} }
   document.addEventListener('pointerdown',()=>init(),{once:true});
-  return{init,beat,playJudge,playDrum,playRoar,playSing,playPickup,playCook,playCharge,playRevive,playComboTick,playCoinTick,playLever,playSpinTick,playReelStop,playJackpot,playStar,playCardFlip,playPlop,playSizzle,playStamp,
+  return{init,setSuspended,beat,playJudge,playDrum,playRoar,playSing,playPickup,playCook,playCharge,playRevive,playComboTick,playCoinTick,playLever,playSpinTick,playReelStop,playJackpot,playStar,playCardFlip,playPlop,playSizzle,playStamp,
          playPlant,playSpawn,playCombo,playAttack,playMonsterDie,playDefenderDie,
          playNightStart,playDawn,playBossWarn,playCoin,playGameOver,playVictoryFanfare,
          startDayMusic,startNightMusic,startBossMusic,
