@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shrek's Swamp — gameplay smoke tests</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#0d1a0a;color:#d8e8c0;margin:0;padding:16px}
+  h1{font-size:1.1rem;margin:0 0 4px}
+  p{margin:0 0 12px;font-size:.85rem;color:#9ab880}
+  #sum{font-weight:700;margin:8px 0}
+  .pass{color:#80e060}.fail{color:#ff7060}
+  li{font-size:.85rem;margin:3px 0}
+  iframe{width:900px;max-width:100%;height:560px;border:1px solid #3a6a22;margin-top:12px}
+</style>
+</head>
+<body>
+<h1>Shrek's Swamp — gameplay smoke tests</h1>
+<p>Loads the real game in the frame below and drives it one fixed 1/60 s step at a time
+(serve the repo over HTTP, e.g. <code>python -m http.server</code>, then open <code>/tests/gameplay-smoke.html</code>).</p>
+<div id="sum">Running…</div>
+<ul id="out"></ul>
+<iframe id="game" src="../shrek-swamp%20eindresultaat%2013112026.html"></iframe>
+<script>
+const out=document.getElementById('out'), results=[];
+function report(name,ok,detail=''){
+  results.push({name,ok,detail});
+  const li=document.createElement('li');li.className=ok?'pass':'fail';
+  li.textContent=`${ok?'✔':'✘'} ${name}${detail?' — '+detail:''}`;out.appendChild(li);
+}
+const frame=document.getElementById('game');
+// ?game=<path> runs the suite against another build (e.g. an older version for comparison)
+const alt=new URLSearchParams(location.search).get('game'); if(alt) frame.src=alt;
+frame.addEventListener('load',async()=>{
+  const W=frame.contentWindow, ev=src=>W.eval(src);
+  const errors=[];
+  W.addEventListener('error',e=>errors.push(e.message));
+  W.addEventListener('unhandledrejection',e=>errors.push(String(e.reason)));
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  // Advance the simulation exactly like the main loop does when it is not frozen.
+  const steps=(n,stopWhen)=>{ for(let i=0;i<n;i++){ ev('stepLogic()'); if(stopWhen&&stopWhen()) return i+1; } return n; };
+  const T=async(name,fn)=>{ try{ const d=await fn(); report(name,d!==false,typeof d==='string'?d:''); }catch(e){ report(name,false,e.message); } };
+
+  // Sprites are data-URIs; give them a moment to decode.
+  for(let i=0;i<40&&!ev("IMG.shrek&&ATLAS.portraits&&ATLAS.sky_day");i++) await wait(100);
+
+  await T('1. Game loads: sprites and atlases decoded',()=>{
+    const n=ev('Object.keys(ATLAS).length'), img=ev('Object.keys(IMG).length');
+    if(!ev('!!IMG.shrek')) throw new Error('Shrek sprite missing');
+    return `${img} sprite sheets, ${n} atlases`;
+  });
+  await T('2. Welcome screen freezes the day clock',()=>{
+    if(!ev('isSimFrozen()')) throw new Error('clock runs behind the welcome card');
+    ev('closeWelcome()');
+    if(ev('isSimFrozen()')) throw new Error('still frozen after closing welcome');
+    return true;
+  });
+  await T('3. Canvas backing store matches devicePixelRatio',()=>{
+    const r=ev('canvas.width/Math.round(W)'), dpr=ev('DPR');
+    if(Math.abs(r-dpr)>0.02) throw new Error(`ratio ${r} vs DPR ${dpr}`);
+    return `DPR ${dpr}`;
+  });
+  await T('4. Planting: valid tile accepted, forest/occupied rejected',()=>{
+    ev("S.coins=500;selectPlant('mushroom')");
+    const c0=ev('S.coins'); ev('placePlant(4,3)');
+    if(!ev('S.grid[3][4].plant')) throw new Error('plant not placed on grass');
+    if(ev('S.coins')>=c0) throw new Error('coins not deducted');
+    ev("selectPlant('mushroom');placePlant(0,3)");
+    if(ev('S.grid[3][0].plant')) throw new Error('planted in the forest');
+    const n=ev('S.plants.length'); ev('placePlant(4,3)');
+    if(ev('S.plants.length')!==n) throw new Error('double-planted a tile');
+    ev('cancelPlant()');
+    ev("for(const [c,r] of [[4,1],[4,5],[5,2],[5,4],[3,3]]){ if(S.grid[r][c].type==='grass'||S.grid[r][c].type==='mud'){selectPlant('mushroom');placePlant(c,r);} }");
+    ev('cancelPlant()');
+    return `${ev('S.plants.length')} plants, ${ev('S.dwellers.length')} dwellers`;
+  });
+  await T('5. Pause freezes simulation and survives Esc/Space',()=>{
+    ev('setPaused(true)');
+    if(!ev('isSimFrozen()')) throw new Error('not frozen while paused');
+    W.document.dispatchEvent(new W.KeyboardEvent('keydown',{code:'Escape',key:'Escape',bubbles:true}));
+    if(ev('S.paused')) throw new Error('Esc did not resume');
+    W.document.dispatchEvent(new W.KeyboardEvent('keydown',{code:'Space',key:' ',bubbles:true}));
+    if(!ev('S.paused')) throw new Error('Space did not pause');
+    ev('setPaused(false)');
+    return true;
+  });
+  await T('6. Day ends and the night starts by itself',()=>{
+    const n=steps(60*40,()=>ev("S.phase==='night'"));
+    if(ev('S.phase')!=='night') throw new Error('phase is '+ev('S.phase'));
+    return `night after ${(n/60).toFixed(1)} s of game time, ${ev('S.totalSpawn')} enemies queued`;
+  });
+  await T('7. Night 1 resolves to dawn or game over without errors',()=>{
+    // keep the hut alive so we can test the dawn flow deterministically
+    const n=steps(60*150,()=>{ ev('S.health=S.maxHP'); return ev("S.phase==='between'||S.gameOver"); });
+    if(ev('S.phase')!=='between') throw new Error('phase is '+ev('S.phase')+' after '+n+' steps');
+    if(ev('S.spawned')!==ev('S.totalSpawn')) throw new Error('not every enemy spawned');
+    return `dawn after ${(n/60).toFixed(1)} s, ${ev('S.nightKills')} kills, ${ev('S.nightCoins')} coins`;
+  });
+  await T('8. Dawn → blessing → next day',()=>{
+    if(W.document.getElementById('ovN').style.display!=='flex') throw new Error('dawn panel not shown');
+    ev('showPrep()');
+    const cards=W.document.querySelectorAll('#blessCards .card').length;
+    if(cards<1) throw new Error('no blessing cards');
+    W.document.querySelector('#blessCards .card').click();
+    ev('nextDay()');
+    if(ev('S.day')!==2||ev('S.phase')!=='day') throw new Error(`day ${ev('S.day')} phase ${ev('S.phase')}`);
+    return `${cards} blessing cards offered`;
+  });
+  await T('9. Effects stay anchored to the board when the camera pans',()=>{
+    ev('setPaused(true)');                // keep the game's own loop from stepping in between
+    ev("S.particles.push({t:'txt',txt:'probe',probe:true,x:300,y:200,vy:0,col:'#fff',alpha:1,s:1})");
+    ev('render()');                       // sync camera bookkeeping
+    ev('CAM.x+=120;CAM.y-=40;render()');
+    const p=ev('(({x,y})=>({x,y}))(S.particles.find(q=>q.probe))');   // copy: the live object moves back below
+    ev('CAM.x-=120;CAM.y+=40;render();S.particles=S.particles.filter(q=>!q.probe);setPaused(false)');
+    if(Math.abs(p.x-420)>0.01||Math.abs(p.y-160)>0.01) throw new Error(`particle at ${p.x},${p.y}`);
+    return true;
+  });
+  await T('10. Ambient effects do not pile up while frozen',()=>{
+    ev('setPaused(true)');
+    const before=ev('S.particles.length');
+    for(let i=0;i<120;i++) ev('render()');   // render-only frames, as the loop does while paused
+    const after=ev('S.particles.length');
+    ev('setPaused(false)');
+    if(after>before) throw new Error(`${after-before} particles spawned while paused`);
+    return true;
+  });
+  await T('11. Extended play: 4 more nights, bounded memory, no errors',()=>{
+    let maxP=0,maxProj=0;
+    for(let night=0;night<4;night++){
+      ev("S.coins+=200;for(const [c,r] of [[3,1],[3,5],[5,1],[5,5],[6,3]]){ const t=S.grid[r][c]; if(!t.plant&&(t.type==='grass'||t.type==='mud')){selectPlant('mushroom');placePlant(c,r);} } cancelPlant()");
+      steps(60*40,()=>ev("S.phase==='night'"));
+      steps(60*160,()=>{ ev('S.health=S.maxHP'); maxP=Math.max(maxP,ev('S.particles.length')); maxProj=Math.max(maxProj,ev('S.projectiles.length')); return ev("S.phase==='between'||S.gameOver"); });
+      if(ev('S.gameOver')) throw new Error('unexpected game over');
+      ev("document.getElementById('ovN').style.display='none';nextDay()");
+    }
+    if(maxP>450) throw new Error('particle cap exceeded: '+maxP);
+    return `reached day ${ev('S.day')}, peak ${maxP} particles / ${maxProj} projectiles`;
+  });
+  await T('12. Game over → Try Again resets every relevant variable',()=>{
+    ev('S.health=1;triggerGameOver()');
+    if(W.document.getElementById('ovG').style.display!=='flex') throw new Error('game-over screen not shown');
+    ev('setPaused(true);restartGame()');
+    const st=ev('({day:S.day,phase:S.phase,coins:S.coins,plants:S.plants.length,dw:S.dwellers.length,mon:S.monsters.length,paused:S.paused,over:S.gameOver,charges:S.charges,buffs:Object.keys(S.buffs).length,hp:S.health})');
+    const bad=Object.entries({day:1,phase:'day',coins:ev('CFG.startingCoins'),plants:0,dw:0,mon:0,paused:false,over:false,charges:0,buffs:0,hp:100}).filter(([k,v])=>st[k]!==v);
+    if(bad.length) throw new Error('not reset: '+bad.map(([k])=>`${k}=${st[k]}`).join(', '));
+    if(W.document.getElementById('ovG').style.display!=='none') throw new Error('game-over screen still visible');
+    const unlocked=ev("Object.keys(PLANTS).filter(k=>PLANTS[k].unlocked).join()");
+    if(unlocked!=='mushroom') throw new Error('unlocks carried over: '+unlocked);
+    return true;
+  });
+  await T('13. No uncaught errors during the run',()=>{
+    if(errors.length) throw new Error(errors.slice(0,3).join(' | '));
+    return true;
+  });
+
+  const failed=results.filter(r=>!r.ok).length;
+  const sum=document.getElementById('sum');
+  sum.textContent=failed?`${failed} of ${results.length} tests FAILED`:`All ${results.length} tests passed`;
+  sum.className=failed?'fail':'pass';
+  window.__results=results;
+});
+</script>
+</body>
+</html>
