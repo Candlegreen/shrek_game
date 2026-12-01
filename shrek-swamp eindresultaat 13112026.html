@@ -177,6 +177,10 @@ button:focus-visible,.si:focus-visible,.card:focus-visible,.rec:focus-visible{ou
 .need{display:inline-flex;align-items:center;gap:1px;font-size:0.6rem}
 .need i{font-style:normal;margin-left:3px;font-weight:700}
 .ab.kb{border-color:#b87800;color:#ffd060}
+.ab.fight-btn{border-color:#7050cc;color:#c8b0ff;background:rgba(26,12,56,0.95)}
+.ab.fight-btn:hover{border-color:#a080ff;background:rgba(48,24,96,0.95)}
+.ab kbd{font-size:.55rem;opacity:.7;border:1px solid currentColor;border-radius:3px;padding:0 3px;margin-left:2px}
+@media (hover:none){.ab kbd{display:none}}
 #drumBtn{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);width:min(320px,calc(100vw - 24px));height:58px;background:transparent;border:none;z-index:30;display:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 /* Bestiary sections */
 .bsec{font-family:'Cinzel',serif;font-size:0.8rem;color:#e8b830;margin:6px 0 6px;border-bottom:1px solid #3a5a22;padding-bottom:3px}
@@ -214,6 +218,7 @@ button:focus-visible,.si:focus-visible,.card:focus-visible,.rec:focus-visible{ou
 
 <div id="ab">
   <button class="ab pause-btn" id="pauseBtn" onclick="togglePause()">⏸ Pause</button>
+  <button class="ab fight-btn" id="fightBtn" onclick="fightNow()" title="Start the night now (N) — today's remaining visitors arrive at once">🌙 Fight now <kbd>N</kbd></button>
   <button class="ab kb" id="kitchenBtn" onclick="openKitchen()">🍲 Kitchen</button>
   <button class="ab" id="menuToggleBtn" onclick="toggleSideMenu()" style="font-size:1rem;padding:7px 13px">☰</button>
   <button class="ab" id="cnb" onclick="cancelPlant()" style="display:none">✕ Cancel</button>
@@ -283,7 +288,8 @@ button:focus-visible,.si:focus-visible,.card:focus-visible,.rec:focus-visible{ou
     <p style="font-size:0.74rem;color:#a8d070">🥁 <b>At night, keep the beat!</b> Press <b>F</b> or tap the drum bar on the beat. A full groove banks a <b>⚡ power charge</b> (max 3) — spend it when <i>you</i> want: <b>R</b> = Ogre Roar, <b>V</b> = Revive fallen defenders.</p>
     <p style="font-size:0.74rem;color:#a8d070">🌅 Every dawn: pick a free <b>Blessing</b> and cook buffs for the next night.</p>
     <p style="font-size:0.72rem;color:#5a8a38">⚠️ Every 5 nights a BOSS wave attacks!<br>Simple plants = weak fast units · Combos = rare powerful units</p>
-    <button class="ob" onclick="closeWelcome()">Get Out Of My Swamp! 🧅</button>
+    <button class="ob" id="continueBtn" onclick="continueGame()" style="display:none;background:linear-gradient(135deg,#6a4a00,#b88000);color:#fff4c0"></button>
+    <button class="ob" id="newGameBtn" onclick="newGameFromWelcome()">Get Out Of My Swamp! 🧅</button>
   </div>
 </div>
 
@@ -2451,6 +2457,14 @@ function clearNightBuffs(){
 function setNightUI(night){
   document.getElementById('drumBtn').style.display=night?'block':'none';
   document.getElementById('kitchenBtn').style.display=night?'none':'block';
+  document.getElementById('fightBtn').style.display=night?'none':'block';
+}
+// Skip the rest of the day. Every visitor still scheduled for today arrives at once
+// (per-plant caps still apply), so starting early never costs defenders — it just saves waiting.
+function fightNow(){
+  if(S.phase!=='day'||isSimFrozen()||S.gameOver) return;
+  addLog('🌙 You call the night early — every visitor due today rushes in!','warn');
+  S.dayTimer=1;   // next simulation step fires all remaining arrivals, then starts the night
 }
 
 function endNight(){
@@ -2520,10 +2534,12 @@ function nextDay(){
   }
   renderShop();updateHUD();
   addLog(`Day ${S.day}! Plant more, grow stronger. 🌿`);
+  saveGame();
 }
 function triggerGameOver(){
   S.gameOver=true;S.phase='gameover';
-  setNightUI(false);document.getElementById('kitchenBtn').style.display='none';
+  clearSave();   // a fallen swamp can't be continued
+  setNightUI(false);document.getElementById('kitchenBtn').style.display='none';document.getElementById('fightBtn').style.display='none';
   AU.playGameOver();
   document.getElementById('fD').textContent=S.day;
   document.getElementById('goT').textContent=`Night ${S.day} — the swamp fell. ${S.nightKills} monsters slain before the end.`;
@@ -2548,9 +2564,95 @@ function startFreshGame(){
 }
 function restartGame(){ startFreshGame(); }
 function resetGame(){
+  clearSave();
   startFreshGame();
   addLog('🔄 Swamp reset — back to Day 1!','warn');
 }
+
+// ═══════════════════════════════════════════════════════
+// SAVE / LOAD — progress is kept in this browser (localStorage)
+// ═══════════════════════════════════════════════════════
+// Saves are only taken during the DAY: the swamp is calm then, so a small snapshot
+// (terrain, plants, defenders, economy, unlocks) restores it exactly. Closing the game
+// at night resumes at the last daytime save, i.e. you replay that night.
+const SAVE_KEY='shrekSwamp.save.v1';
+function saveGame(){
+  if(S.phase!=='day'||S.gameOver) return false;
+  // While the welcome card is up, the board is an unstarted Day 1 — never let it overwrite a real save.
+  if(document.getElementById('ovW').style.display!=='none') return false;
+  try{
+    const d={
+      v:1, savedAt:Date.now(),
+      day:S.day, coins:S.coins, health:S.health, maxHP:S.maxHP, hutLvl:S.hutLvl||0,
+      dayTimer:S.dayTimer, shrekLevel:S.cannon.level,
+      plantBuyCounts:S.plantBuyCounts, pantry:S.pantry, buffs:S.buffs,
+      charges:S.charges||0, groove:S.groove||0, fallenPool:S.fallenPool||[],
+      bossesDefeated:S.bossesDefeated, lastBossNight:S.lastBossNight,
+      discovered:S.discovered, seenMon:S.seenMon||{}, seenBoss:S.seenBoss||{}, nightIntro:S.nightIntro,
+      unlocked:Object.keys(PLANTS).filter(k=>PLANTS[k].unlocked),
+      grid:S.grid.map(row=>row.map(t=>t.type)),
+      plants:S.plants.map(p=>({type:p.type,col:p.col,row:p.row,terrain:p.terrain,upgradeLevel:p.upgradeLevel||0,hp:p.hp,maxHP:p.maxHP})),
+      dwellers:S.dwellers.filter(x=>x.hp>0&&!x.dying).map(x=>({type:x.type,col:x.col,row:x.row,homeRow:x.homeRow,
+        wx:x.wx,wy:x.wy,hp:x.hp,maxHP:x.maxHP,dmg:x.dmg,plantUpgradeLevel:x.plantUpgradeLevel||0,arriving:!!x.arriving})),
+    };
+    localStorage.setItem(SAVE_KEY,JSON.stringify(d));
+    return true;
+  }catch(e){ return false; }   // private mode / storage full: the game simply isn't saved
+}
+function readSave(){
+  try{
+    const d=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');
+    if(!d||d.v!==1||!Array.isArray(d.grid)||d.grid.length!==GROWS) return null;
+    return d;
+  }catch(e){ return null; }
+}
+function clearSave(){ try{ localStorage.removeItem(SAVE_KEY); }catch(e){} }
+function loadGame(){
+  const d=readSave(); if(!d) return false;
+  startFreshGame();
+  Object.assign(S,{
+    day:d.day, coins:d.coins, coinsShown:d.coins, health:d.health, maxHP:d.maxHP, hutLvl:d.hutLvl,
+    plantBuyCounts:d.plantBuyCounts||{}, pantry:{pantry:0,season:0,sea:0,...d.pantry}, buffs:d.buffs||{},
+    charges:d.charges, groove:d.groove, fallenPool:d.fallenPool,
+    bossesDefeated:d.bossesDefeated||0, lastBossNight:d.lastBossNight||0,
+    discovered:d.discovered||{}, seenMon:d.seenMon, seenBoss:d.seenBoss, nightIntro:d.nightIntro||{},
+  });
+  S.cannon.level=d.shrekLevel??1;
+  S.dayTimer=Math.max(60,Math.min(CFG.dayDurationSecs*FPS,d.dayTimer||0)); S.dayTimerMax=CFG.dayDurationSecs*FPS;
+  for(const k of Object.keys(PLANTS)) PLANTS[k].unlocked=d.unlocked.includes(k);
+  S.grid=d.grid.map(row=>row.map(type=>({type,plant:null})));
+  S.plants=[];
+  for(const p of d.plants){
+    if(!S.grid[p.row]?.[p.col]) continue;
+    const pl={...p,age:999};
+    S.grid[p.row][p.col].plant=pl; S.plants.push(pl);
+  }
+  S.dwellers=[];
+  for(const x of d.dwellers){
+    if(!DW[x.type]) continue;
+    spawnDweller(x.type,x.col,x.row);
+    Object.assign(S.dwellers[S.dwellers.length-1],x);
+  }
+  scheduleDaySpawns(true);
+  renderShop(); renderBestiary(); updateHUD(); updatePwrUI(); renderBuffTray();
+  addLog(`💾 Welcome back! Day ${S.day} restored.`,'sp');
+  return true;
+}
+// Autosave: every ~5 s of daytime play, when a new day starts, and when the page is hidden/closed.
+addEventListener('pagehide',()=>saveGame());
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) saveGame(); });
+// Welcome card: offer to continue when a save exists
+function setupContinue(){
+  const d=readSave(), btn=document.getElementById('continueBtn');
+  if(!btn) return;
+  if(d){
+    btn.style.display='';
+    btn.textContent=`▶ Continue — Day ${d.day} · 🪙${d.coins}`;
+    document.getElementById('newGameBtn').textContent='🧅 New game (overwrites save)';
+  } else btn.style.display='none';
+}
+function continueGame(){ if(loadGame()) closeWelcome(true); }
+function newGameFromWelcome(){ clearSave(); closeWelcome(); }
 
 // ═══════════════════════════════════════════════════════
 // BESTIARY
@@ -3964,6 +4066,7 @@ function stepLogic(){
   }
   if(S.phase==='assembling'){updateDwellersDay();updateAssembly();updateShrek();}
   if(S.phase==='night'){updateNight();}
+  if(S.phase==='day'&&S.tick%300===0) saveGame();
   tickAmbientFx();
   updateProjectiles();
   updateParticles();
@@ -4513,8 +4616,9 @@ function closeUnlockCelebration(){
   renderShop();
   document.getElementById('unlockCelebration').style.display='none';
 }
-function closeWelcome(){
+function closeWelcome(resumed){
   document.getElementById('ovW').style.display='none';
+  if(resumed) return;
   addLog("Nobody bothers me in my swamp... 🧅");
   addLog("💡 Use 🪣 Magic Can on a 🌱 plant to upgrade it — or on 🛖 to boost Shrek!");
 }
@@ -4525,7 +4629,7 @@ document.addEventListener('keydown', e => {
   const typing=['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName);
   if(e.code === 'Space' && !typing){
     e.preventDefault();
-    if(document.getElementById('ovW').style.display!=='none'){ closeWelcome(); return; }
+    if(document.getElementById('ovW').style.display!=='none'){ readSave()?continueGame():newGameFromWelcome(); return; }
     togglePause();
   }
   if(!typing&&!e.repeat&&/^Digit[1-9]$/.test(e.code)&&S.phase==='day'&&!isSimFrozen()){
@@ -4533,6 +4637,7 @@ document.addEventListener('keydown', e => {
     if(k){ PLANTS[k].isTool?selectTool(k):selectPlant(k); }
   }
   if(e.code==='KeyR'&&!e.repeat&&!['INPUT','TEXTAREA'].includes(e.target.tagName)) useRoar();
+  if(e.code==='KeyN'&&!e.repeat&&!typing) fightNow();
   if(e.code==='KeyV'&&!e.repeat&&!['INPUT','TEXTAREA'].includes(e.target.tagName)) useRevive();
   if((e.code === 'KeyF' || e.code === 'KeyJ') && !e.repeat && !['INPUT','TEXTAREA'].includes(e.target.tagName)){
     e.preventDefault(); drumHit();
@@ -4797,7 +4902,7 @@ const AU=(()=>{
 })();
 
 fxInit();
-initGame();updatePwrUI();requestAnimationFrame(loop);
+initGame();updatePwrUI();setupContinue();requestAnimationFrame(loop);
 </script>
 </body>
 </html>

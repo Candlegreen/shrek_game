@@ -41,6 +41,8 @@ frame.addEventListener('load',async()=>{
   const steps=(n,stopWhen)=>{ for(let i=0;i<n;i++){ ev('stepLogic()'); if(stopWhen&&stopWhen()) return i+1; } return n; };
   const T=async(name,fn)=>{ try{ const d=await fn(); report(name,d!==false,typeof d==='string'?d:''); }catch(e){ report(name,false,e.message); } };
 
+  // The game autosaves to localStorage on this origin — keep the player's real save out of harm's way.
+  const SAVE_KEY='shrekSwamp.save.v1', savedBackup=W.localStorage.getItem(SAVE_KEY);
   // Sprites are data-URIs; give them a moment to decode.
   for(let i=0;i<40&&!ev("IMG.shrek&&ATLAS.portraits&&ATLAS.sky_day");i++) await wait(100);
 
@@ -149,11 +151,55 @@ frame.addEventListener('load',async()=>{
     if(unlocked!=='mushroom') throw new Error('unlocks carried over: '+unlocked);
     return true;
   });
-  await T('13. No uncaught errors during the run',()=>{
+  await T('13. "Fight now" starts the night early and brings all of today\'s visitors',()=>{
+    ev("restartGame();S.coins=400;for(const [c,r] of [[4,1],[4,3],[4,5]]){const t=S.grid[r][c];if(t.type==='grass'||t.type==='mud'){selectPlant('mushroom');placePlant(c,r);}}cancelPlant()");
+    steps(30);
+    const pending=ev('S.spawnSchedule.length-S._spawnIdx');
+    if(W.document.getElementById('fightBtn').style.display==='none') throw new Error('button hidden during the day');
+    ev('setPaused(true);fightNow()');
+    if(ev('S.dayTimer')<=1) throw new Error('fightNow worked while paused');
+    ev('setPaused(false);fightNow()'); steps(2);
+    if(ev('S.phase')!=='assembling'&&ev('S.phase')!=='night') throw new Error('phase is '+ev('S.phase'));
+    if(ev('S._spawnIdx')!==ev('S.spawnSchedule.length')) throw new Error('scheduled visitors were dropped');
+    if(W.document.getElementById('fightBtn').style.display!=='none') throw new Error('button still visible at night');
+    ev('fightNow()');   // must be a no-op at night
+    return `${pending} pending visitor(s) arrived at once`;
+  });
+  await T('14. Save → reload → Continue restores the swamp exactly',()=>{
+    ev("restartGame();S.coins=777;S.day=4;S.pantry.sea=3;PLANTS.lily.unlocked=true;for(const [c,r] of [[4,1],[4,3],[5,2]]){const t=S.grid[r][c];if(t.type==='grass'||t.type==='mud'){selectPlant('mushroom');placePlant(c,r);}}cancelPlant()");
+    steps(120);
+    const snap=()=>ev("JSON.stringify({day:S.day,coins:S.coins,hp:S.health,sea:S.pantry.sea,grid:S.grid.map(r=>r.map(t=>t.type+(t.plant?':'+t.plant.type:''))),dw:S.dwellers.filter(d=>d.hp>0).map(d=>d.type+'@'+d.col+','+d.row).sort(),lily:PLANTS.lily.unlocked})");
+    if(!ev('saveGame()')) throw new Error('saveGame returned false');
+    const before=snap();
+    ev('restartGame()');                         // wipe the board (simulates a reload)
+    if(snap()===before) throw new Error('restart did not change the state — test is meaningless');
+    ev('setupContinue()');
+    const label=W.document.getElementById('continueBtn').textContent;
+    if(!/Day 4/.test(label)) throw new Error('continue button says: '+label);
+    if(!ev('loadGame()')) throw new Error('loadGame returned false');
+    const after=snap();
+    if(after!==before) throw new Error('restored state differs');
+    return label.trim();
+  });
+  await T('15. Welcome card never overwrites a save; game over deletes it',()=>{
+    ev('saveGame()');
+    const saved=W.localStorage.getItem(SAVE_KEY);
+    ev("document.getElementById('ovW').style.display='flex';restartGame()");
+    if(ev('saveGame()')) throw new Error('saved while the welcome card was up');
+    W.document.dispatchEvent(new W.Event('visibilitychange'));
+    if(W.localStorage.getItem(SAVE_KEY)!==saved) throw new Error('save was overwritten');
+    ev("document.getElementById('ovW').style.display='none'");
+    ev('triggerGameOver()');
+    if(ev('readSave()')!==null) throw new Error('save survived game over');
+    ev('restartGame()');
+    return true;
+  });
+  await T('16. No uncaught errors during the run',()=>{
     if(errors.length) throw new Error(errors.slice(0,3).join(' | '));
     return true;
   });
 
+  if(savedBackup===null) W.localStorage.removeItem(SAVE_KEY); else W.localStorage.setItem(SAVE_KEY,savedBackup);
   const failed=results.filter(r=>!r.ok).length;
   const sum=document.getElementById('sum');
   sum.textContent=failed?`${failed} of ${results.length} tests FAILED`:`All ${results.length} tests passed`;
